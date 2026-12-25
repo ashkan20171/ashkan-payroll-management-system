@@ -1,0 +1,23 @@
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'https://localhost:7001/api/v1';
+export interface EmployeeDto { id:string; employeeNumber:string; firstName:string; lastName:string; email:string; phoneNumber?:string; department:string; jobTitle:string; baseSalary:number; isActive:boolean; hireDate:string; }
+export interface CreateEmployeeDto { employeeNumber:string; firstName:string; lastName:string; email:string; phoneNumber?:string; department:string; jobTitle:string; baseSalary:number; hireDate:string; }
+function authHeader():Record<string,string>{try{const session=JSON.parse(localStorage.getItem('ashkan.session')??'null');return session?.accessToken?{Authorization:`Bearer ${session.accessToken}`}:{}}catch{return {}}}
+export async function apiRequest<T>(path:string, init?:RequestInit):Promise<T>{const headers:Record<string,string>={...authHeader(),...(init?.headers as Record<string,string>|undefined)};if(!(init?.body instanceof FormData)&&!headers['Content-Type'])headers['Content-Type']='application/json';const response=await fetch(`${API_BASE_URL}${path}`,{...init,headers});if(!response.ok){const message=await response.text();throw new Error(message||`Request failed (${response.status})`);}if(response.status===204)return undefined as T;return response.json() as Promise<T>;}
+export const employeeApi={getAll:()=>apiRequest<EmployeeDto[]>('/employees'),getById:(id:string)=>apiRequest<EmployeeDto>(`/employees/${id}`),create:(payload:CreateEmployeeDto)=>apiRequest<EmployeeDto>('/employees',{method:'POST',body:JSON.stringify(payload)}),update:(id:string,payload:Partial<CreateEmployeeDto>&{isActive:boolean})=>apiRequest<void>(`/employees/${id}`,{method:'PUT',body:JSON.stringify(payload)}),deactivate:(id:string)=>apiRequest<void>(`/employees/${id}`,{method:'DELETE'})};
+
+export const authApi={login:(email:string,password:string)=>apiRequest<{accessToken:string;expiresAtUtc:string;user:{id:string;email:string;displayName:string;roles:string[]}}>('/auth/login',{method:'POST',body:JSON.stringify({email,password})}),me:()=>apiRequest<{id:string;email:string;displayName:string;roles:string[]}>('/auth/me')};
+export const departmentApi={getAll:()=>apiRequest<Array<{id:string;code:string;name:string;description?:string;isActive:boolean}>>('/departments'),create:(payload:{code:string;name:string;description?:string})=>apiRequest('/departments',{method:'POST',body:JSON.stringify(payload)})};
+export const userApi={getAll:()=>apiRequest<Array<{id:string;email:string;displayName:string;isEnabled:boolean;roles:string[]}>>('/users'),getRoles:()=>apiRequest<string[]>('/users/roles'),create:(payload:{email:string;displayName:string;temporaryPassword:string;role:string})=>apiRequest('/users',{method:'POST',body:JSON.stringify(payload)})};
+export const auditApi={get:()=>apiRequest<{items:Array<{id:string;actor:string;action:string;entityName:string;entityId?:string;occurredAtUtc:string}>;total:number}>('/audit-logs')};
+// Phase 10 organization administration endpoints
+export const departmentAdminApi={update:(id:string,payload:{code:string;name:string;description?:string})=>apiRequest<void>(`/departments/${id}`,{method:'PUT',body:JSON.stringify(payload)}),deactivate:(id:string)=>apiRequest<void>(`/departments/${id}`,{method:'DELETE'})};
+export const userAdminApi={setRole:(id:string,role:string)=>apiRequest<void>(`/users/${id}/roles`,{method:'PATCH',body:JSON.stringify(role)}),setStatus:(id:string,enabled:boolean)=>apiRequest<void>(`/users/${id}/status`,{method:'PATCH',body:JSON.stringify(enabled)})};
+
+export const userDepartmentAccessApi={get:(userId:string)=>apiRequest<Array<{id:string;code:string;name:string}>>(`/users/${userId}/departments`),replace:(userId:string,departmentIds:string[])=>apiRequest<void>(`/users/${userId}/departments`,{method:'PUT',body:JSON.stringify(departmentIds)})};
+
+export interface EmployeeDocumentDto { id:string; originalFileName:string; contentType:string; sizeBytes:number; category:string; description?:string; uploadedBy:string; uploadedAtUtc:string; sha256:string; }
+export const employeeDocumentApi={
+  list:(employeeId:string)=>apiRequest<EmployeeDocumentDto[]>(`/employees/${employeeId}/documents`),
+  upload:(employeeId:string,file:File,category:string,description?:string)=>{const body=new FormData();body.append('file',file);body.append('category',category);if(description)body.append('description',description);return apiRequest<EmployeeDocumentDto>(`/employees/${employeeId}/documents`,{method:'POST',body});},
+  downloadUrl:(employeeId:string,documentId:string)=>`${API_BASE_URL}/employees/${employeeId}/documents/${documentId}/download`
+};

@@ -1,0 +1,5 @@
+const BASE=import.meta.env.VITE_API_BASE_URL??'https://localhost:7001/api/v1';
+function auth():Record<string,string>{try{const s=JSON.parse(localStorage.getItem('ashkan.session')??'null');return s?.accessToken?{Authorization:`Bearer ${s.accessToken}`}:{}}catch{return {}}}
+async function request<T>(path:string,init?:RequestInit):Promise<T>{const r=await fetch(`${BASE}${path}`,{...init,headers:{'Content-Type':'application/json',...auth(),...init?.headers}});if(!r.ok)throw new Error((await r.text())||`HTTP ${r.status}`);if(r.status===204)return undefined as T;return r.json() as Promise<T>}
+export interface NotificationDto{id:string;type:string;title:string;message:string;referenceType?:string;referenceId?:string;createdAtUtc:string;readAtUtc?:string}
+export const notificationsApi={list:()=>request<NotificationDto[]>('/notifications'),markRead:(id:string)=>request<void>(`/notifications/${id}/read`,{method:'POST'}),markAllRead:()=>request<{updated:number}>('/notifications/read-all',{method:'POST'})};
